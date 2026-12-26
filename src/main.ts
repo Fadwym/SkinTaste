@@ -124,6 +124,7 @@ function render(): void {
     render();
   }));
   app.querySelector("#restart")?.addEventListener("click", () => { stage = "onboarding"; ratings = []; notice = ""; render(); });
+  app.dataset.ready = "true";
 }
 
 function vote(id: string, liked: boolean): void {
