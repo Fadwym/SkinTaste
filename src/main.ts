@@ -128,12 +128,12 @@ function render(): void {
         <div class="progress-caption"><span>${onboarding ? (count === 0 ? "Start by choosing the styles you like." : "Nice. Your style profile is taking shape.") : "Your first recommendations are ready."}</span><span>${Math.round(percent)}%</span></div>
       </section>
       <section class="profile-import">
-        <div class="import-copy"><span class="section-kicker">ADD REAL SKINS FROM NAMEMC</span><h2>Import a NameMC skin</h2><p>Paste a NameMC skin page URL, its direct PNG link, or a profile UUID. NameMC skin links are converted to their original texture URL.</p></div>
+        <div class="import-copy"><span class="section-kicker">ADD REAL SKINS FROM NAMEMC</span><h2>Import a NameMC skin</h2><p>Browse NameMC, then import a skin page, a player profile, a Minecraft username, a UUID, or a direct skin PNG. Your picks stay saved on this device.</p></div>
         <form id="profile-form" class="profile-form">
-          <input id="profile-name" name="profile" maxlength="500" autocomplete="url" placeholder="NameMC skin URL, PNG link, or UUID" aria-label="NameMC skin URL, PNG link, or Minecraft UUID" required>
-          <button type="submit" id="profile-submit">Find skin <span>→</span></button>
+          <input id="profile-name" name="profile" maxlength="500" autocomplete="off" placeholder="NameMC link, Minecraft username, or UUID" aria-label="NameMC link, Minecraft username, or UUID" required>
+          <button type="submit" id="profile-submit">Import skin <span>→</span></button>
         </form>
-        <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p>
+        <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p><a class="namemc-browse" href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">Browse the NameMC skin catalogue ↗</a>
       </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
@@ -159,6 +159,7 @@ function render(): void {
     const id = button.dataset.save!;
     if (saved.has(id)) { saved.delete(id); notice = "Removed from your saved styles"; }
     else { saved.add(id); notice = "Saved to your collection"; }
+    try { localStorage.setItem("skintaste-saved", JSON.stringify([...saved])); } catch { /* storage may be unavailable */ }
     render();
   }));
   app.querySelector("#restart")?.addEventListener("click", () => { stage = "onboarding"; ratings = []; notice = ""; render(); });
@@ -216,27 +217,42 @@ function inspectSkinTexture(url: string): Promise<{ tags: string[]; features: Sk
 }
 
 async function importMinecraftProfile(identifier: string): Promise<void> {
-  profileStatus = "Looking up the Minecraft profile…";
+  profileStatus = "Resolving the Minecraft skin…";
   render();
   try {
     const input = identifier.trim();
-    let nameMcUrl: URL | null = null;
-    try { nameMcUrl = new URL(input); } catch { /* not a URL; try UUID below */ }
-    if (nameMcUrl) {
-      const host = nameMcUrl.hostname.toLowerCase();
-      const directMatch = host === "s.namemc.com" ? nameMcUrl.pathname.match(/^\/i\/([a-f0-9]{16,64})\.png$/i) : null;
-      const pageMatch = (host === "namemc.com" || host === "www.namemc.com") ? nameMcUrl.pathname.match(/^\/skin\/([a-f0-9]{16,64})\/?$/i) : null;
-      const hash = (directMatch?.[1] ?? pageMatch?.[1])?.toLowerCase();
-      if (!hash) throw new Error("Use a NameMC skin page URL or its direct s.namemc.com PNG link.");
-      const picture = "https://s.namemc.com/i/" + hash + ".png";
-      profileStatus = "Checking the original skin PNG…";
+    let username = "";
+    let skinHash = "";
+    let compactUuid = "";
+
+    try {
+      const parsed = new URL(input);
+      const host = parsed.hostname.toLowerCase();
+      if (host === "s.namemc.com") {
+        skinHash = parsed.pathname.match(/^\/i\/([a-f0-9]{16,64})\.png$/i)?.[1]?.toLowerCase() ?? "";
+      } else if (host === "namemc.com" || host === "www.namemc.com") {
+        const skinPage = parsed.pathname.match(/^\/skin\/([a-f0-9]{16,64})\/?$/i);
+        const profilePage = parsed.pathname.match(/^\/profile\/([a-z0-9_]{1,16})\/?$/i);
+        skinHash = skinPage?.[1]?.toLowerCase() ?? "";
+        username = profilePage?.[1] ?? "";
+      } else {
+        throw new Error("Use a NameMC skin/profile link, Minecraft username, UUID, or NameMC PNG link.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Use a NameMC")) throw error;
+      // Plain usernames and UUIDs are accepted below.
+    }
+
+    if (skinHash) {
+      const picture = "https://s.namemc.com/i/" + skinHash + ".png";
+      profileStatus = "Checking the original NameMC skin texture…";
       render();
       const visual = await inspectSkinTexture(picture);
       const skin: CatalogSkin = {
-        id: "namemc:" + hash,
-        name: "NameMC skin " + hash.slice(0, 8),
+        id: "namemc:" + skinHash,
+        name: "NameMC skin " + skinHash.slice(0, 8),
         picture,
-        page: "https://namemc.com/skin/" + hash,
+        page: "https://namemc.com/skin/" + skinHash,
         by: null,
         arms: "classic",
         license: null,
@@ -244,28 +260,37 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
         tags: visual.tags,
         features: visual.features
       };
-      samples = [skin, ...samples.filter(item => item.id !== skin.id)];
-      ratings = ratings.filter(rating => rating.skinId !== skin.id);
-      try {
-        const imported = samples.filter(item => item.id.startsWith("namemc:"));
-        localStorage.setItem("skintaste-namemc-imports", JSON.stringify(imported));
-      } catch { /* browser storage may be unavailable */ }
-      profileStatus = "Imported the original NameMC PNG link. Skin saved in this browser.";
+      addImportedSkin(skin);
+      profileStatus = "Imported the original NameMC skin texture. It is saved in this browser.";
       notice = "NameMC skin added to your lineup";
       render();
       return;
     }
-    const compactUuid = input.replace(/-/g, "").trim();
-    if (!/^[0-9a-fA-F]{32}$/.test(compactUuid)) {
-      throw new Error("Paste the 32-character UUID shown on a public NameMC profile.");
-    }
-    const profile: { id: string; name?: string } = {
-      id: compactUuid.toLowerCase(),
-      name: "Player " + compactUuid.slice(0, 8)
-    };
 
-    const sessionUrl = "https://sessionserver.mojang.com/session/minecraft/profile/" + profile.id;
-    const session = await fetch(sessionUrl, { headers: { Accept: "application/json" } });
+    if (!username) {
+      const compact = input.replace(/-/g, "");
+      if (/^[0-9a-fA-F]{32}$/.test(compact)) compactUuid = compact.toLowerCase();
+      else if (/^[a-zA-Z0-9_]{1,16}$/.test(input)) username = input;
+      else throw new Error("That does not look like a Minecraft username, UUID, or supported NameMC link.");
+    }
+
+    if (username) {
+      profileStatus = "Finding " + username + " on Minecraft…";
+      render();
+      const lookup = await fetch("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + encodeURIComponent(username), {
+        headers: { Accept: "application/json" }
+      });
+      if (!lookup.ok) throw new Error(lookup.status === 404 ? "Minecraft username not found. Check the spelling." : "Minecraft username lookup returned HTTP " + lookup.status + ".");
+      const found = await lookup.json() as { id?: string; name?: string };
+      if (!found.id || !/^[0-9a-f]{32}$/i.test(found.id)) throw new Error("Minecraft did not return a valid profile UUID.");
+      compactUuid = found.id.toLowerCase();
+    }
+
+    profileStatus = "Loading the player's current skin…";
+    render();
+    const session = await fetch("https://sessionserver.mojang.com/session/minecraft/profile/" + compactUuid, {
+      headers: { Accept: "application/json" }
+    });
     if (!session.ok) throw new Error("Skin texture lookup returned HTTP " + session.status + ".");
     const data = await session.json() as { name?: string; properties?: Array<{ name?: string; value?: string }> };
     const encoded = data.properties?.find(property => property.name === "textures")?.value;
@@ -277,22 +302,25 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
     if (!texture?.url || !/^https?:\/\/textures\.minecraft\.net\/texture\//.test(texture.url)) {
       throw new Error("Minecraft returned an unsupported skin texture URL.");
     }
-    const displayName = data.name ?? profile.name ?? ("Player " + profile.id.slice(0, 8));
+    const displayName = data.name ?? username ?? ("Player " + compactUuid.slice(0, 8));
+    let visual: { tags: string[]; features: SkinFeatures } = {
+      tags: [], features: { palette: [], style: [], hair: [], outfit: [], details: [] }
+    };
+    try { visual = await inspectSkinTexture(texture.url.replace("http://", "https://")); } catch { /* Keep the skin if texture analysis is blocked by CORS. */ }
     const skin: CatalogSkin = {
-      id: "mojang:" + profile.id,
+      id: "mojang:" + compactUuid,
       name: displayName + "'s skin",
       picture: texture.url.replace("http://", "https://"),
-      page: "https://namemc.com/minecraft-skins",
-      by: data.name ?? profile.name ?? null,
+      page: "https://namemc.com/profile/" + encodeURIComponent(displayName),
+      by: displayName,
       arms: texture.metadata?.model === "slim" ? "slim" : "classic",
       license: null,
       author: null,
-      tags: [],
-      features: { palette: [], style: [], hair: [], outfit: [], details: [] }
+      tags: visual.tags,
+      features: visual.features
     };
-    samples = [skin, ...samples.filter(item => item.id !== skin.id)];
-    ratings = ratings.filter(rating => rating.skinId !== skin.id);
-    profileStatus = "Loaded " + skin.name + " (" + (skin.arms === "slim" ? "Slim" : "Classic") + "). It's now at the front of your lineup.";
+    addImportedSkin(skin);
+    profileStatus = "Loaded " + skin.name + " (" + (skin.arms === "slim" ? "Slim" : "Classic") + "). Saved in this browser.";
     notice = "Minecraft skin added to your lineup";
   } catch (error) {
     profileStatus = error instanceof Error ? error.message : "Could not load that Minecraft skin.";
@@ -300,9 +328,19 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
   render();
 }
 
+function addImportedSkin(skin: CatalogSkin): void {
+  samples = [skin, ...samples.filter(item => item.id !== skin.id)];
+  ratings = ratings.filter(rating => rating.skinId !== skin.id);
+  try {
+    localStorage.setItem("skintaste-namemc-imports", JSON.stringify(samples.filter(item => item.id.startsWith("namemc:") || item.id.startsWith("mojang:"))));
+    localStorage.setItem("skintaste-ratings", JSON.stringify(ratings));
+  } catch { /* browser storage may be unavailable */ }
+}
+
 function vote(id: string, liked: boolean): void {
   ratings = ratings.filter(r => r.skinId !== id);
   ratings.push({ skinId: id, liked });
+  try { localStorage.setItem("skintaste-ratings", JSON.stringify(ratings)); } catch { /* storage may be unavailable */ }
   notice = liked ? "Added to your style profile" : "Preference updated";
   if (stage === "onboarding" && ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
   render();
@@ -320,8 +358,12 @@ async function loadCatalog(): Promise<void> {
     let imported: CatalogSkin[] = [];
     try {
       const stored = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
-      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && item.id.startsWith("namemc:") && typeof item.picture === "string");
-    } catch { /* ignore invalid local imports */ }
+      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:")) && typeof item.picture === "string");
+      const storedRatings = JSON.parse(localStorage.getItem("skintaste-ratings") ?? "[]") as Rating[];
+      if (Array.isArray(storedRatings)) ratings = storedRatings.filter(item => item && typeof item.skinId === "string" && typeof item.liked === "boolean");
+      const storedSaved = JSON.parse(localStorage.getItem("skintaste-saved") ?? "[]") as string[];
+      if (Array.isArray(storedSaved)) saved = new Set(storedSaved.filter(item => typeof item === "string"));
+    } catch { /* ignore invalid local preferences */ }
     samples = [...imported, ...data.skins.filter(item => !imported.some(savedSkin => savedSkin.id === item.id))];
   } catch (error) {
     loadError = error instanceof Error ? error.message : "Something went wrong while loading skins.";
