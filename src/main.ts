@@ -166,6 +166,55 @@ function render(): void {
 }
 
 
+function inspectSkinTexture(url: string): Promise<{ tags: string[]; features: SkinFeatures }> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      if (image.naturalWidth !== 64 || (image.naturalHeight !== 64 && image.naturalHeight !== 32)) {
+        reject(new Error("That link did not return a standard Minecraft skin PNG (64×64 or 64×32)."));
+        return;
+      }
+      const palette = new Set<string>();
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 64;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("Canvas unavailable");
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, 64, image.naturalHeight).data;
+        const counts = new Map<string, number>();
+        for (let i = 0; i < pixels.length; i += 16) {
+          const alpha = pixels[i + 3];
+          if (alpha < 100) continue;
+          const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
+          const high = Math.max(red, green, blue), low = Math.min(red, green, blue);
+          const light = (red + green + blue) / 3;
+          let label = "";
+          if (high - low < 24) label = light < 55 ? "black" : light > 220 ? "white" : "gray";
+          else if (red >= green && red >= blue) label = green > blue * 1.2 ? "orange" : "red";
+          else if (green >= red && green >= blue) label = blue > red * 1.2 ? "cyan" : "green";
+          else label = red > green * 1.25 ? "purple" : "blue";
+          if (light < 65) label = "dark";
+          if (light > 205) label = "light";
+          counts.set(label, (counts.get(label) ?? 0) + 1);
+        }
+        [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([label]) => palette.add(label));
+      } catch {
+        // Some image hosts do not grant canvas access; the original PNG still displays normally.
+      }
+      const paletteTags = [...palette];
+      resolve({
+        tags: paletteTags,
+        features: { palette: paletteTags, style: [], hair: [], outfit: [], details: [] }
+      });
+    };
+    image.onerror = () => reject(new Error("Could not load that NameMC PNG. Check the link and try again."));
+    image.src = url;
+  });
+}
+
 async function importMinecraftProfile(identifier: string): Promise<void> {
   profileStatus = "Looking up the Minecraft profile…";
   render();
@@ -179,17 +228,21 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
       const pageMatch = (host === "namemc.com" || host === "www.namemc.com") ? nameMcUrl.pathname.match(/^\/skin\/([a-f0-9]{16,64})\/?$/i) : null;
       const hash = (directMatch?.[1] ?? pageMatch?.[1])?.toLowerCase();
       if (!hash) throw new Error("Use a NameMC skin page URL or its direct s.namemc.com PNG link.");
+      const picture = "https://s.namemc.com/i/" + hash + ".png";
+      profileStatus = "Checking the original skin PNG…";
+      render();
+      const visual = await inspectSkinTexture(picture);
       const skin: CatalogSkin = {
         id: "namemc:" + hash,
         name: "NameMC skin " + hash.slice(0, 8),
-        picture: "https://s.namemc.com/i/" + hash + ".png",
+        picture,
         page: "https://namemc.com/skin/" + hash,
         by: null,
         arms: "classic",
         license: null,
         author: null,
-        tags: [],
-        features: { palette: [], style: [], hair: [], outfit: [], details: [] }
+        tags: visual.tags,
+        features: visual.features
       };
       samples = [skin, ...samples.filter(item => item.id !== skin.id)];
       ratings = ratings.filter(rating => rating.skinId !== skin.id);
