@@ -19,6 +19,8 @@ let notice = "";
 let loading = true;
 let loadError = "";
 let profileStatus = "";
+let nextCatalogUrl: string | null = null;
+let catalogLoadingMore = false;
 
 const tagGroups: Record<keyof SkinFeatures, string[]> = {
   palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
@@ -27,6 +29,27 @@ const tagGroups: Record<keyof SkinFeatures, string[]> = {
   outfit: ["hoodie","dress","armor","suit","uniform","jacket","coat","shirt","sweater","skirt","pants","robe","cloak","overalls","sailor"],
   details: ["wings","bow","bows","hat","crown","ears","tail","horns","glasses","mask","flower","flowers","accessory","accessories","halo","scarf"]
 };
+
+type CatalogApiSkin = {
+  id: string; name: string; picture: string; page: string; by: string | null;
+  arms: "classic" | "slim"; license: string | null;
+  author: { name: string; url: string } | null; tags: string[];
+};
+
+function mapCatalogSkin(item: CatalogApiSkin): CatalogSkin {
+  return {
+    id: item.id,
+    name: item.name,
+    picture: item.picture,
+    page: item.page,
+    by: item.by,
+    arms: item.arms,
+    license: item.license,
+    author: item.author,
+    tags: item.tags ?? [],
+    features: featuresFromTags(item.tags ?? [])
+  };
+}
 
 function featuresFromTags(tags: string[]): SkinFeatures {
   const result: SkinFeatures = { palette: [], style: [], hair: [], outfit: [], details: [] };
@@ -228,6 +251,44 @@ function vote(id: string, liked: boolean): void {
   notice = liked ? "Added to your style profile" : "Preference updated";
   if (stage === "onboarding" && ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
   render();
+  void maybeLoadMoreCatalog();
+}
+
+async function maybeLoadMoreCatalog(): Promise<void> {
+  if (catalogLoadingMore || !nextCatalogUrl) return;
+  const remaining = samples.filter(skin => !ratings.some(rating => rating.skinId === skin.id)).length;
+  if (remaining <= 12) await loadMoreCatalog();
+}
+
+async function loadMoreCatalog(): Promise<void> {
+  if (catalogLoadingMore || !nextCatalogUrl) return;
+  catalogLoadingMore = true;
+  profileStatus = "Finding more skins for your catalogue…";
+  render();
+  try {
+    const nextUrl = new URL(nextCatalogUrl);
+    if (nextUrl.origin !== "https://mosaicary.com" || !nextUrl.pathname.startsWith("/api/skins")) {
+      throw new Error("The catalogue returned an invalid next-page address.");
+    }
+    const response = await fetch(nextUrl.toString(), {
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) throw new Error("Catalogue page request failed (" + response.status + ").");
+    const page = await response.json() as { skins?: CatalogApiSkin[]; next?: string | null };
+    if (!Array.isArray(page.skins)) throw new Error("The catalogue returned an unexpected page.");
+    const known = new Set(samples.map(skin => skin.id));
+    const additions = page.skins.map(mapCatalogSkin).filter(skin => !known.has(skin.id));
+    samples = [...samples, ...additions];
+    nextCatalogUrl = typeof page.next === "string" ? page.next : null;
+    profileStatus = additions.length
+      ? additions.length + " more real skins added. Keep rating to refine your picks."
+      : nextCatalogUrl ? "Looking for more skins…" : "You've reached the end of the current catalogue.";
+  } catch (error) {
+    profileStatus = error instanceof Error ? error.message : "Could not load the next catalogue page.";
+  } finally {
+    catalogLoadingMore = false;
+    render();
+  }
 }
 
 async function loadCatalog(): Promise<void> {
@@ -237,20 +298,10 @@ async function loadCatalog(): Promise<void> {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}catalog/skins.json?version=1`, { cache: "no-store" });
     if (!response.ok) throw new Error(`Catalogue request failed (${response.status}).`);
-    const data = await response.json() as { skins?: Array<{ id: string; name: string; picture: string; page: string; by: string | null; arms: "classic" | "slim"; license: string | null; author: { name: string; url: string } | null; tags: string[] }> };
+    const data = await response.json() as { skins?: CatalogApiSkin[]; next?: string | null };
     if (!Array.isArray(data.skins) || data.skins.length < 10) throw new Error("The catalogue returned fewer than 10 skins. Please try again later.");
-    samples = data.skins.map(item => ({
-      id: item.id,
-      name: item.name,
-      picture: item.picture,
-      page: item.page,
-      by: item.by,
-      arms: item.arms,
-      license: item.license,
-      author: item.author,
-      tags: item.tags ?? [],
-      features: featuresFromTags(item.tags ?? [])
-    }));
+    samples = data.skins.map(mapCatalogSkin);
+    nextCatalogUrl = typeof data.next === "string" ? data.next : null;
   } catch (error) {
     loadError = error instanceof Error ? error.message : "Something went wrong while loading skins.";
   } finally {
