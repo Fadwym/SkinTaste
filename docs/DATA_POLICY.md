@@ -2,7 +2,7 @@
 
 ## Skin ingestion
 
-NameMC is the sole discovery source for this project. Its current terms prohibit automated collection from website pages and permit use of public APIs only according to their documentation and limits. Until NameMC publishes applicable API documentation or grants permission, do not crawl its pages, use undocumented endpoints, or automate page extraction. Users may manually copy a UUID displayed on a public NameMC profile; the app can then resolve the current texture through Minecraft profile services.
+NameMC is the sole intended discovery source. The website importer accepts a skin page URL (`namemc.com/skin/<hash>`) or the corresponding direct PNG URL (`s.namemc.com/i/<hash>.png`), and converts the skin-page form to the direct PNG address. It also accepts a UUID displayed on a public NameMC profile and resolves the player’s current texture through Minecraft profile services. Imported NameMC links are saved in the current browser only. NameMC’s terms prohibit automated collection from website pages except through documented public APIs used according to their documentation and limits. Therefore, do not crawl pages, call undocumented endpoints, or automate bulk page extraction; bulk discovery requires a documented API or explicit permission.
 
 
 
