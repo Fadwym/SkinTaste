@@ -3,12 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#11131b" />
+    <meta name="theme-color" content="#100e16" />
     <meta name="description" content="Find Minecraft skins that match your taste." />
     <title>SkinTaste — find your kind of skin</title>
+    <style>
+      html,body{margin:0;min-width:320px;min-height:100%;background:#100e16;color:#f6f1f8;font-family:system-ui,sans-serif}
+      #startup{min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box}
+      #startup p{color:#b5aebe;font-size:14px;max-width:320px;line-height:1.6}
+      #startup strong{color:#d4b4ed;font-size:22px}
+      #startup.error strong{color:#ffb5c5}
+    </style>
+    <script>
+      window.addEventListener("error", function(event) {
+        var root = document.getElementById("app");
+        if (!root || root.dataset.ready === "true") return;
+        root.innerHTML = '<div id="startup" class="error"><div><strong>SkinTaste could not start</strong><p>The page loaded, but one of its files failed. Please refresh once. If this keeps happening, send us a screenshot of this message.</p></div></div>';
+      });
+      window.addEventListener("unhandledrejection", function() {
+        var root = document.getElementById("app");
+        if (!root || root.dataset.ready === "true") return;
+        root.innerHTML = '<div id="startup" class="error"><div><strong>SkinTaste hit a loading error</strong><p>Please refresh once. If this keeps happening, send us a screenshot of this message.</p></div></div>';
+      });
+    </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div id="startup"><div><strong>SkinTaste</strong><p>Loading your skin discovery page…</p></div></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
