@@ -22,14 +22,6 @@ let profileStatus = "";
 let bulkStatus = "";
 let bulkBusy = false;
 
-const tagGroups: Record<keyof SkinFeatures, string[]> = {
-  palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
-  style: ["gothic","fantasy","cute","casual","streetwear","classic","emo","kawaii"," medieval","royal","anime","horror","cyber","vintage","aesthetic","maid","school"],
-  hair: ["hair","long-hair","short-hair","ponytail","braids","blonde","brunette","pink-hair","white-hair","black-hair"],
-  outfit: ["hoodie","dress","armor","suit","uniform","jacket","coat","shirt","sweater","skirt","pants","robe","cloak","overalls","sailor"],
-  details: ["wings","bow","bows","hat","crown","ears","tail","horns","glasses","mask","flower","flowers","accessory","accessories","halo","scarf"]
-};
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -406,7 +398,7 @@ async function loadCatalog(): Promise<void> {
     let imported: CatalogSkin[] = [];
     try {
       const stored = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
-      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:") || item.id.startsWith("megaskins:")) && typeof item.picture === "string");
+      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:")) && typeof item.picture === "string");
       const storedRatings = JSON.parse(localStorage.getItem("skintaste-ratings") ?? "[]") as Rating[];
       if (Array.isArray(storedRatings)) ratings = storedRatings.filter(item => item && typeof item.skinId === "string" && typeof item.liked === "boolean");
       if (ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
