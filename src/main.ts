@@ -19,8 +19,6 @@ let notice = "";
 let loading = true;
 let loadError = "";
 let profileStatus = "";
-let nextCatalogUrl: string | null = null;
-let catalogLoadingMore = false;
 
 const tagGroups: Record<keyof SkinFeatures, string[]> = {
   palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
@@ -29,27 +27,6 @@ const tagGroups: Record<keyof SkinFeatures, string[]> = {
   outfit: ["hoodie","dress","armor","suit","uniform","jacket","coat","shirt","sweater","skirt","pants","robe","cloak","overalls","sailor"],
   details: ["wings","bow","bows","hat","crown","ears","tail","horns","glasses","mask","flower","flowers","accessory","accessories","halo","scarf"]
 };
-
-type CatalogApiSkin = {
-  id: string; name: string; picture: string; page: string; by: string | null;
-  arms: "classic" | "slim"; license: string | null;
-  author: { name: string; url: string } | null; tags: string[];
-};
-
-function mapCatalogSkin(item: CatalogApiSkin): CatalogSkin {
-  return {
-    id: item.id,
-    name: item.name,
-    picture: item.picture,
-    page: item.page,
-    by: item.by,
-    arms: item.arms,
-    license: item.license,
-    author: item.author,
-    tags: item.tags ?? [],
-    features: featuresFromTags(item.tags ?? [])
-  };
-}
 
 function featuresFromTags(tags: string[]): SkinFeatures {
   const result: SkinFeatures = { palette: [], style: [], hair: [], outfit: [], details: [] };
@@ -151,19 +128,19 @@ function render(): void {
         <div class="progress-caption"><span>${onboarding ? (count === 0 ? "Start by choosing the styles you like." : "Nice. Your style profile is taking shape.") : "Your first recommendations are ready."}</span><span>${Math.round(percent)}%</span></div>
       </section>
       <section class="profile-import">
-        <div class="import-copy"><span class="section-kicker">ADD A REAL PLAYER SKIN</span><h2>Find a Minecraft profile</h2><p>Paste a Java Edition username or a UUID copied from a public profile to load its current skin texture.</p></div>
+        <div class="import-copy"><span class="section-kicker">ADD A SKIN FOUND ON NAMEMC</span><h2>Find a Minecraft profile</h2><p>Open a public NameMC profile, copy its UUID, and paste it here. SkinTaste then resolves the current texture through Minecraft’s official profile service.</p></div>
         <form id="profile-form" class="profile-form">
-          <input id="profile-name" name="profile" maxlength="36" autocomplete="off" placeholder="Username or UUID" aria-label="Minecraft username or UUID" required>
+          <input id="profile-name" name="profile" maxlength="36" autocomplete="off" placeholder="UUID from NameMC" aria-label="UUID copied from NameMC" required>
           <button type="submit" id="profile-submit">Find skin <span>→</span></button>
         </form>
         <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p>
       </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
-      ${list.length === 0 ? '<div class="hint">You have rated all the skins currently in this catalogue.</div>' : ""}
+      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin by pasting the UUID shown on its public NameMC profile above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
       ${onboarding && count === 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
-      <div class="catalog-credit">Skin catalogue provided by <a href="https://mosaicary.com/skins" target="_blank" rel="noopener">Mosaicary</a> · Skin creators retain their rights.</div>
+      <div class="catalog-credit">Discovery source: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC public skin catalogue</a> · Skin creators retain their rights.</div>
       <div class="bottom-line"><span>✳ SKINTASTE</span><span>REAL COMMUNITY SKINS</span></div>
     </main>
     <footer><span>Made for people who love their Minecraft look.</span><span>YOUR STYLE, YOUR RULES.</span></footer>
@@ -194,20 +171,13 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
   render();
   try {
     const compactUuid = identifier.replace(/-/g, "").trim();
-    const isUuid = /^[0-9a-fA-F]{32}$/.test(compactUuid);
-    let profile: { id?: string; name?: string };
-    if (isUuid) {
-      profile = { id: compactUuid.toLowerCase(), name: "Player " + compactUuid.slice(0, 8) };
-    } else {
-      if (!/^[A-Za-z0-9_]{3,16}$/.test(identifier)) throw new Error("Enter a valid Java username or a 32-character UUID.");
-      const lookup = await fetch("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + encodeURIComponent(identifier), {
-        headers: { Accept: "application/json" }
-      });
-      if (lookup.status === 404) throw new Error("That Minecraft username was not found.");
-      if (!lookup.ok) throw new Error("Minecraft profile lookup returned HTTP " + lookup.status + ".");
-      profile = await lookup.json() as { id?: string; name?: string };
+    if (!/^[0-9a-fA-F]{32}$/.test(compactUuid)) {
+      throw new Error("Paste the 32-character UUID shown on a public NameMC profile.");
     }
-    if (!profile.id) throw new Error("Minecraft returned an incomplete profile.");
+    const profile: { id: string; name?: string } = {
+      id: compactUuid.toLowerCase(),
+      name: "Player " + compactUuid.slice(0, 8)
+    };
 
     const sessionUrl = "https://sessionserver.mojang.com/session/minecraft/profile/" + profile.id;
     const session = await fetch(sessionUrl, { headers: { Accept: "application/json" } });
@@ -227,7 +197,7 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
       id: "mojang:" + profile.id,
       name: displayName + "'s skin",
       picture: texture.url.replace("http://", "https://"),
-      page: sessionUrl,
+      page: "https://namemc.com/minecraft-skins",
       by: profile.name ?? null,
       arms: texture.metadata?.model === "slim" ? "slim" : "classic",
       license: null,
@@ -251,44 +221,6 @@ function vote(id: string, liked: boolean): void {
   notice = liked ? "Added to your style profile" : "Preference updated";
   if (stage === "onboarding" && ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
   render();
-  void maybeLoadMoreCatalog();
-}
-
-async function maybeLoadMoreCatalog(): Promise<void> {
-  if (catalogLoadingMore || !nextCatalogUrl) return;
-  const remaining = samples.filter(skin => !ratings.some(rating => rating.skinId === skin.id)).length;
-  if (remaining <= 12) await loadMoreCatalog();
-}
-
-async function loadMoreCatalog(): Promise<void> {
-  if (catalogLoadingMore || !nextCatalogUrl) return;
-  catalogLoadingMore = true;
-  profileStatus = "Finding more skins for your catalogue…";
-  render();
-  try {
-    const nextUrl = new URL(nextCatalogUrl);
-    if (nextUrl.origin !== "https://mosaicary.com" || !nextUrl.pathname.startsWith("/api/skins")) {
-      throw new Error("The catalogue returned an invalid next-page address.");
-    }
-    const response = await fetch(nextUrl.toString(), {
-      headers: { Accept: "application/json" }
-    });
-    if (!response.ok) throw new Error("Catalogue page request failed (" + response.status + ").");
-    const page = await response.json() as { skins?: CatalogApiSkin[]; next?: string | null };
-    if (!Array.isArray(page.skins)) throw new Error("The catalogue returned an unexpected page.");
-    const known = new Set(samples.map(skin => skin.id));
-    const additions = page.skins.map(mapCatalogSkin).filter(skin => !known.has(skin.id));
-    samples = [...samples, ...additions];
-    nextCatalogUrl = typeof page.next === "string" ? page.next : null;
-    profileStatus = additions.length
-      ? additions.length + " more real skins added. Keep rating to refine your picks."
-      : nextCatalogUrl ? "Looking for more skins…" : "You've reached the end of the current catalogue.";
-  } catch (error) {
-    profileStatus = error instanceof Error ? error.message : "Could not load the next catalogue page.";
-  } finally {
-    catalogLoadingMore = false;
-    render();
-  }
 }
 
 async function loadCatalog(): Promise<void> {
@@ -298,10 +230,9 @@ async function loadCatalog(): Promise<void> {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}catalog/skins.json?version=1`, { cache: "no-store" });
     if (!response.ok) throw new Error(`Catalogue request failed (${response.status}).`);
-    const data = await response.json() as { skins?: CatalogApiSkin[]; next?: string | null };
-    if (!Array.isArray(data.skins) || data.skins.length < 10) throw new Error("The catalogue returned fewer than 10 skins. Please try again later.");
-    samples = data.skins.map(mapCatalogSkin);
-    nextCatalogUrl = typeof data.next === "string" ? data.next : null;
+    const data = await response.json() as { skins?: CatalogSkin[] };
+    if (!Array.isArray(data.skins)) throw new Error("The NameMC starter catalogue has an invalid format.");
+    samples = data.skins;
   } catch (error) {
     loadError = error instanceof Error ? error.message : "Something went wrong while loading skins.";
   } finally {
