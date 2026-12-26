@@ -75,14 +75,19 @@ export function scoreCandidate(
   skin: SkinCandidate,
   profile: PreferenceProfile | Record<string, number>,
 ): number {
-  // Backwards compatibility for the original flat profile format.
-  if ("groups" in profile && typeof profile.groups === "object" && profile.groups !== null) {
+  // Narrow the grouped profile explicitly; the legacy format is a flat map.
+  const groupedProfile = profile as PreferenceProfile;
+  if (
+    typeof groupedProfile.ratingsUsed === "number" &&
+    groupedProfile.groups !== null &&
+    typeof groupedProfile.groups === "object"
+  ) {
     let score = 0;
     for (const group of FEATURE_GROUPS) {
       const features = [...new Set(skin.features[group])];
       if (!features.length) continue;
       const evidence = features.reduce(
-        (sum, feature) => sum + (profile.groups[group][feature] ?? 0),
+        (sum, feature) => sum + (groupedProfile.groups[group][feature] ?? 0),
         0,
       ) / features.length;
       score += evidence * GROUP_WEIGHTS[group];
@@ -90,9 +95,10 @@ export function scoreCandidate(
     return score;
   }
 
+  const flatProfile = profile as Record<string, number>;
   return FEATURE_GROUPS.reduce(
     (sum, group) =>
-      sum + skin.features[group].reduce((value, feature) => value + (profile[feature] ?? 0), 0),
+      sum + skin.features[group].reduce((value, feature) => value + (flatProfile[feature] ?? 0), 0),
     0,
   );
 }
