@@ -19,6 +19,9 @@ let notice = "";
 let loading = true;
 let loadError = "";
 let profileStatus = "";
+let searchStatus = "";
+let lastSkinSearchAt = 0;
+let searchBusy = false;
 
 const tagGroups: Record<keyof SkinFeatures, string[]> = {
   palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
@@ -135,12 +138,20 @@ function render(): void {
         </form>
         <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p><a class="namemc-browse" href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">Browse the NameMC skin catalogue ↗</a>
       </section>
+      <section class="skin-search-panel">
+        <div class="import-copy"><span class="section-kicker">LIVE SKIN DISCOVERY</span><h2>Search the skin library</h2><p>Search real Minecraft skins by style or theme. Results are fetched when you search, not copied into a giant catalogue.</p></div>
+        <form id="skin-search-form" class="profile-form">
+          <input id="skin-search-query" name="query" maxlength="80" autocomplete="off" placeholder="Try: anime, fantasy, hoodie…" aria-label="Search skin styles" required>
+          <button type="submit" id="skin-search-submit">Search <span>→</span></button>
+        </form>
+        <p class="search-status" role="status">${escapeHtml(searchStatus)}</p>
+      </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
       ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin with its NameMC skin page URL, direct PNG link, or profile UUID above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
       ${onboarding && count === 0 && samples.length > 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
-      <div class="catalog-credit">Discovery source: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC public skin catalogue</a> · Skin creators retain their rights.</div>
+      <div class="catalog-credit">Discovery: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC</a> and <a href="https://nuc.de.majic.rs/megaskins/" target="_blank" rel="noopener">MegaSkins public search</a> · Skin creators retain their rights.</div>
       <div class="bottom-line"><span>✳ SKINTASTE</span><span>REAL COMMUNITY SKINS</span></div>
     </main>
     <footer><span>Made for people who love their Minecraft look.</span><span>YOUR STYLE, YOUR RULES.</span></footer>
@@ -153,6 +164,12 @@ function render(): void {
     if (!username) return;
     if (button) { button.disabled = true; button.textContent = "Looking up…"; }
     void importMinecraftProfile(username);
+  });
+  app.querySelector<HTMLFormElement>("#skin-search-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const input = app.querySelector<HTMLInputElement>("#skin-search-query");
+    const query = input?.value.trim() ?? "";
+    if (query) void searchSkinLibrary(query);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(button => button.addEventListener("click", () => vote(button.dataset.id!, button.dataset.vote === "yes")));
   app.querySelectorAll<HTMLButtonElement>("[data-save]").forEach(button => button.addEventListener("click", () => {
@@ -337,6 +354,68 @@ function addImportedSkin(skin: CatalogSkin): void {
   } catch { /* browser storage may be unavailable */ }
 }
 
+async function searchSkinLibrary(query: string): Promise<void> {
+  const now = Date.now();
+  const wait = 60000 - (now - lastSkinSearchAt);
+  if (searchBusy) return;
+  if (wait > 0) {
+    searchStatus = "The public skin search allows 10 requests per minute. Try again in " + Math.ceil(wait / 1000) + " seconds.";
+    render();
+    return;
+  }
+  searchBusy = true;
+  lastSkinSearchAt = now;
+  searchStatus = "Searching the public skin library…";
+  render();
+  try {
+    const endpoint = "https://nuc.de.majic.rs/api/megaskins/skin/search?query=" + encodeURIComponent(query);
+    const response = await fetch(endpoint, { headers: { Accept: "application/json" } });
+    if (response.status === 429) throw new Error("The skin library search limit was reached. Wait a minute and try again.");
+    if (!response.ok) throw new Error("Skin library search returned HTTP " + response.status + ".");
+    const hashes = await response.json() as unknown;
+    if (!Array.isArray(hashes) || !hashes.every(item => typeof item === "string")) {
+      throw new Error("The skin library returned an unexpected result.");
+    }
+    const found: CatalogSkin[] = hashes.slice(0, 10).map((hash, index) => {
+      const safeHash = hash.trim();
+      if (!/^[a-f0-9]{32,128}$/i.test(safeHash)) return null;
+      const tags = [query.toLowerCase()];
+      return {
+        id: "megaskins:" + safeHash,
+        name: query + " skin " + (index + 1),
+        picture: "https://mc-heads.net/skin/" + encodeURIComponent(safeHash),
+        page: "https://nuc.de.majic.rs/megaskins/skin/" + encodeURIComponent(safeHash),
+        by: null,
+        arms: "classic" as const,
+        license: null,
+        author: null,
+        tags,
+        features: featuresFromTags(tags)
+      };
+    }).filter((skin): skin is CatalogSkin => skin !== null);
+    if (found.length === 0) {
+      searchStatus = "No matching skins were returned. Try a broader style or theme.";
+    } else {
+      const existing = new Set(samples.map(skin => skin.id));
+      const added = found.filter(skin => !existing.has(skin.id));
+      samples = [...added, ...samples];
+      try {
+        const previous = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
+        const combined = [...found, ...(Array.isArray(previous) ? previous : [])];
+        const unique = [...new Map(combined.map(skin => [skin.id, skin])).values()];
+        localStorage.setItem("skintaste-namemc-imports", JSON.stringify(unique));
+      } catch { /* local storage may be unavailable */ }
+      searchStatus = "Found " + found.length + " real skins for “" + query + "”. Added " + added.length + " new skins to your lineup.";
+      notice = "Skin library results added";
+    }
+  } catch (error) {
+    searchStatus = error instanceof Error ? error.message : "Could not search the skin library.";
+  } finally {
+    searchBusy = false;
+    render();
+  }
+}
+
 function vote(id: string, liked: boolean): void {
   ratings = ratings.filter(r => r.skinId !== id);
   ratings.push({ skinId: id, liked });
@@ -358,7 +437,7 @@ async function loadCatalog(): Promise<void> {
     let imported: CatalogSkin[] = [];
     try {
       const stored = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
-      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:")) && typeof item.picture === "string");
+      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:") || item.id.startsWith("megaskins:")) && typeof item.picture === "string");
       const storedRatings = JSON.parse(localStorage.getItem("skintaste-ratings") ?? "[]") as Rating[];
       if (Array.isArray(storedRatings)) ratings = storedRatings.filter(item => item && typeof item.skinId === "string" && typeof item.liked === "boolean");
       if (ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
