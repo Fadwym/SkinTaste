@@ -5,7 +5,7 @@ type CatalogSkin = SkinCandidate & {
   picture: string;
   page: string;
   by: string | null;
-  arms: "classic" | "slim";
+  arms: "classic" | "slim" | "unknown";
   license: string | null;
   author: { name: string; url: string } | null;
   tags: string[];
@@ -71,7 +71,7 @@ function card(skin: CatalogSkin, index: number): string {
     : "";
   return `<article class="skin-card">
     <div class="art-wrap art-${index % 5}">
-      <span class="skin-number">${skin.arms === "slim" ? "ALEX / SLIM" : "STEVE / CLASSIC"}</span>
+      <span class="skin-number">${skin.arms === "slim" ? "ALEX / SLIM" : skin.arms === "classic" ? "STEVE / CLASSIC" : "MODEL UNKNOWN"}</span>
       <img class="skin-art skin-image" src="${escapeHtml(skin.picture)}" alt="Minecraft skin: ${escapeHtml(skin.name)}" loading="lazy" referrerpolicy="no-referrer">
       <button class="save-btn ${isSaved ? "is-saved" : ""}" data-save="${escapeHtml(skin.id)}" aria-label="${isSaved ? "Unsave" : "Save"} ${escapeHtml(skin.name)}">${isSaved ? "♥" : "♡"}</button>
     </div>
@@ -383,10 +383,10 @@ async function searchSkinLibrary(query: string): Promise<void> {
       return {
         id: "megaskins:" + safeHash,
         name: query + " skin " + (index + 1),
-        picture: "https://mc-heads.net/skin/" + encodeURIComponent(safeHash),
+        picture: "https://nuc.de.majic.rs/api/megaskins/skin/image?hash=" + encodeURIComponent(safeHash),
         page: "https://nuc.de.majic.rs/megaskins/skin/" + encodeURIComponent(safeHash),
         by: null,
-        arms: "classic" as const,
+        arms: "unknown" as const,
         license: null,
         author: null,
         tags,
