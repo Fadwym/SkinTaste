@@ -162,7 +162,7 @@ function render(): void {
     try { localStorage.setItem("skintaste-saved", JSON.stringify([...saved])); } catch { /* storage may be unavailable */ }
     render();
   }));
-  app.querySelector("#restart")?.addEventListener("click", () => { stage = "onboarding"; ratings = []; notice = ""; render(); });
+  app.querySelector("#restart")?.addEventListener("click", () => { stage = "onboarding"; ratings = []; try { localStorage.setItem("skintaste-ratings", "[]"); } catch { /* storage may be unavailable */ } notice = ""; render(); });
   app.dataset.ready = "true";
 }
 
@@ -361,6 +361,7 @@ async function loadCatalog(): Promise<void> {
       if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && (item.id.startsWith("namemc:") || item.id.startsWith("mojang:")) && typeof item.picture === "string");
       const storedRatings = JSON.parse(localStorage.getItem("skintaste-ratings") ?? "[]") as Rating[];
       if (Array.isArray(storedRatings)) ratings = storedRatings.filter(item => item && typeof item.skinId === "string" && typeof item.liked === "boolean");
+      if (ratings.length >= REQUIRED_ONBOARDING_RATINGS) stage = "recommendations";
       const storedSaved = JSON.parse(localStorage.getItem("skintaste-saved") ?? "[]") as string[];
       if (Array.isArray(storedSaved)) saved = new Set(storedSaved.filter(item => typeof item === "string"));
     } catch { /* ignore invalid local preferences */ }
