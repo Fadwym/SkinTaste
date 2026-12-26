@@ -138,7 +138,7 @@ function render(): void {
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
       ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin by pasting the UUID shown on its public NameMC profile above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
-      ${onboarding && count === 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
+      ${onboarding && count === 0 && samples.length > 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
       <div class="catalog-credit">Discovery source: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC public skin catalogue</a> · Skin creators retain their rights.</div>
       <div class="bottom-line"><span>✳ SKINTASTE</span><span>REAL COMMUNITY SKINS</span></div>
@@ -182,7 +182,7 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
     const sessionUrl = "https://sessionserver.mojang.com/session/minecraft/profile/" + profile.id;
     const session = await fetch(sessionUrl, { headers: { Accept: "application/json" } });
     if (!session.ok) throw new Error("Skin texture lookup returned HTTP " + session.status + ".");
-    const data = await session.json() as { properties?: Array<{ name?: string; value?: string }> };
+    const data = await session.json() as { name?: string; properties?: Array<{ name?: string; value?: string }> };
     const encoded = data.properties?.find(property => property.name === "textures")?.value;
     if (!encoded) throw new Error("This profile does not currently have a public custom skin.");
     const decoded = JSON.parse(atob(encoded)) as {
@@ -192,13 +192,13 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
     if (!texture?.url || !/^https?:\/\/textures\.minecraft\.net\/texture\//.test(texture.url)) {
       throw new Error("Minecraft returned an unsupported skin texture URL.");
     }
-    const displayName = profile.name ?? ("Player " + profile.id.slice(0, 8));
+    const displayName = data.name ?? profile.name ?? ("Player " + profile.id.slice(0, 8));
     const skin: CatalogSkin = {
       id: "mojang:" + profile.id,
       name: displayName + "'s skin",
       picture: texture.url.replace("http://", "https://"),
       page: "https://namemc.com/minecraft-skins",
-      by: profile.name ?? null,
+      by: data.name ?? profile.name ?? null,
       arms: texture.metadata?.model === "slim" ? "slim" : "classic",
       license: null,
       author: null,
