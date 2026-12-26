@@ -137,7 +137,7 @@ function render(): void {
       </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
-      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin by pasting the UUID shown on its public NameMC profile above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
+      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin with its NameMC skin page URL, direct PNG link, or profile UUID above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
       ${onboarding && count === 0 && samples.length > 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
       <div class="catalog-credit">Discovery source: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC public skin catalogue</a> · Skin creators retain their rights.</div>
