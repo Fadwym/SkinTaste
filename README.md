@@ -10,7 +10,7 @@ Early foundation — not production-ready yet.
 
 - [x] Project architecture and contribution rules
 - [x] Initial preference-learning engine
-- [ ] NameMC discovery integration (only through a documented public API or explicit permission)
+- [x] NameMC skin-link importer (skin page URL and direct PNG URL)\n- [ ] Bulk NameMC discovery (only through a documented public API or explicit permission)
 - [ ] Real skin dataset and license audit
 - [ ] Minecraft skin PNG validation and UV-aware preview
 - [ ] Persistent database and user accounts
@@ -35,7 +35,7 @@ Early foundation — not production-ready yet.
 
 ## Skin discovery
 
-NameMC is the only intended discovery source. The project does not crawl NameMC pages or call undocumented NameMC endpoints. Until a documented API or permission is available, users can copy a UUID shown on a public NameMC profile and add the current skin texture through Minecraft profile services.
+NameMC is the only intended discovery source. The project does not crawl NameMC pages or call undocumented NameMC endpoints. The website accepts a NameMC skin page URL (`namemc.com/skin/...`), its direct PNG URL (`s.namemc.com/i/...png`), or a profile UUID. Skin-page links are resolved to their corresponding original PNG URL and saved in the current browser. The app can also resolve a profile UUID through Minecraft profile services. Bulk automated page collection remains disabled unless NameMC provides a documented API or permission.
 
 ## Development
 
