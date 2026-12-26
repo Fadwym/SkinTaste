@@ -128,9 +128,9 @@ function render(): void {
         <div class="progress-caption"><span>${onboarding ? (count === 0 ? "Start by choosing the styles you like." : "Nice. Your style profile is taking shape.") : "Your first recommendations are ready."}</span><span>${Math.round(percent)}%</span></div>
       </section>
       <section class="profile-import">
-        <div class="import-copy"><span class="section-kicker">ADD A REAL PLAYER SKIN</span><h2>Find a Minecraft profile</h2><p>Enter a Java Edition username to load its current public skin texture.</p></div>
+        <div class="import-copy"><span class="section-kicker">ADD A REAL PLAYER SKIN</span><h2>Find a Minecraft profile</h2><p>Paste a Java Edition username or a UUID copied from a public profile to load its current skin texture.</p></div>
         <form id="profile-form" class="profile-form">
-          <input id="profile-name" name="username" maxlength="16" minlength="3" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Minecraft username" aria-label="Minecraft username" required>
+          <input id="profile-name" name="profile" maxlength="36" autocomplete="off" placeholder="Username or UUID" aria-label="Minecraft username or UUID" required>
           <button type="submit" id="profile-submit">Find skin <span>→</span></button>
         </form>
         <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p>
@@ -166,25 +166,32 @@ function render(): void {
 }
 
 
-async function importMinecraftProfile(username: string): Promise<void> {
+async function importMinecraftProfile(identifier: string): Promise<void> {
   profileStatus = "Looking up the Minecraft profile…";
   render();
   try {
-    const lookup = await fetch(`https://api.minecraftservices.com/minecraft/profile/lookup/name/${encodeURIComponent(username)}`, {
-      headers: { Accept: "application/json" }
-    });
-    if (lookup.status === 404) throw new Error("That Minecraft username was not found.");
-    if (!lookup.ok) throw new Error(`Minecraft profile lookup returned HTTP ${lookup.status}.`);
-    const profile = await lookup.json() as { id?: string; name?: string };
-    if (!profile.id || !profile.name) throw new Error("Minecraft returned an incomplete profile.");
+    const compactUuid = identifier.replace(/-/g, "").trim();
+    const isUuid = /^[0-9a-fA-F]{32}$/.test(compactUuid);
+    let profile: { id?: string; name?: string };
+    if (isUuid) {
+      profile = { id: compactUuid.toLowerCase(), name: "Player " + compactUuid.slice(0, 8) };
+    } else {
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(identifier)) throw new Error("Enter a valid Java username or a 32-character UUID.");
+      const lookup = await fetch("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + encodeURIComponent(identifier), {
+        headers: { Accept: "application/json" }
+      });
+      if (lookup.status === 404) throw new Error("That Minecraft username was not found.");
+      if (!lookup.ok) throw new Error("Minecraft profile lookup returned HTTP " + lookup.status + ".");
+      profile = await lookup.json() as { id?: string; name?: string };
+    }
+    if (!profile.id) throw new Error("Minecraft returned an incomplete profile.");
 
-    const session = await fetch(`https://sessionserver.mojang.com/session/minecraft/profile/${profile.id}`, {
-      headers: { Accept: "application/json" }
-    });
-    if (!session.ok) throw new Error(`Skin texture lookup returned HTTP ${session.status}.`);
+    const sessionUrl = "https://sessionserver.mojang.com/session/minecraft/profile/" + profile.id;
+    const session = await fetch(sessionUrl, { headers: { Accept: "application/json" } });
+    if (!session.ok) throw new Error("Skin texture lookup returned HTTP " + session.status + ".");
     const data = await session.json() as { properties?: Array<{ name?: string; value?: string }> };
     const encoded = data.properties?.find(property => property.name === "textures")?.value;
-    if (!encoded) throw new Error(`${profile.name} does not currently have a public custom skin.`);
+    if (!encoded) throw new Error("This profile does not currently have a public custom skin.");
     const decoded = JSON.parse(atob(encoded)) as {
       textures?: { SKIN?: { url?: string; metadata?: { model?: string } } };
     };
@@ -192,12 +199,13 @@ async function importMinecraftProfile(username: string): Promise<void> {
     if (!texture?.url || !/^https?:\/\/textures\.minecraft\.net\/texture\//.test(texture.url)) {
       throw new Error("Minecraft returned an unsupported skin texture URL.");
     }
+    const displayName = profile.name ?? ("Player " + profile.id.slice(0, 8));
     const skin: CatalogSkin = {
-      id: `mojang:${profile.id}`,
-      name: `${profile.name}'s skin`,
+      id: "mojang:" + profile.id,
+      name: displayName + "'s skin",
       picture: texture.url.replace("http://", "https://"),
-      page: `https://api.minecraftservices.com/minecraft/profile/lookup/${profile.id}`,
-      by: profile.name,
+      page: sessionUrl,
+      by: profile.name ?? null,
       arms: texture.metadata?.model === "slim" ? "slim" : "classic",
       license: null,
       author: null,
@@ -206,7 +214,7 @@ async function importMinecraftProfile(username: string): Promise<void> {
     };
     samples = [skin, ...samples.filter(item => item.id !== skin.id)];
     ratings = ratings.filter(rating => rating.skinId !== skin.id);
-    profileStatus = `Loaded ${profile.name}'s ${skin.arms === "slim" ? "Slim" : "Classic"} skin. It's now at the front of your lineup.`;
+    profileStatus = "Loaded " + skin.name + " (" + (skin.arms === "slim" ? "Slim" : "Classic") + "). It's now at the front of your lineup.";
     notice = "Minecraft skin added to your lineup";
   } catch (error) {
     profileStatus = error instanceof Error ? error.message : "Could not load that Minecraft skin.";
