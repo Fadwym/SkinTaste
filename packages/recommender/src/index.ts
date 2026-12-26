@@ -76,7 +76,7 @@ export function scoreCandidate(
   profile: PreferenceProfile | Record<string, number>,
 ): number {
   // Backwards compatibility for the original flat profile format.
-  if ("groups" in profile) {
+  if ("groups" in profile && typeof profile.groups === "object" && profile.groups !== null) {
     let score = 0;
     for (const group of FEATURE_GROUPS) {
       const features = [...new Set(skin.features[group])];
