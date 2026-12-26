@@ -148,7 +148,7 @@ function render(): void {
       </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
-      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Add a skin with its NameMC skin page URL, direct PNG link, or profile UUID above.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
+      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Search the live skin library above, or import a NameMC skin/profile or Minecraft username.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
       ${onboarding && count === 0 && samples.length > 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
       <div class="catalog-credit">Discovery: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC</a> and <a href="https://nuc.de.majic.rs/megaskins/" target="_blank" rel="noopener">MegaSkins public search</a> · Skin creators retain their rights.</div>
@@ -356,10 +356,10 @@ function addImportedSkin(skin: CatalogSkin): void {
 
 async function searchSkinLibrary(query: string): Promise<void> {
   const now = Date.now();
-  const wait = 60000 - (now - lastSkinSearchAt);
+  const wait = 6000 - (now - lastSkinSearchAt);
   if (searchBusy) return;
   if (wait > 0) {
-    searchStatus = "The public skin search allows 10 requests per minute. Try again in " + Math.ceil(wait / 1000) + " seconds.";
+    searchStatus = "The public skin search is limited to 10 requests per minute. Try again in " + Math.ceil(wait / 1000) + " seconds.";
     render();
     return;
   }
