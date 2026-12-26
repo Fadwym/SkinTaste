@@ -376,7 +376,7 @@ async function searchSkinLibrary(query: string): Promise<void> {
     if (!Array.isArray(hashes) || !hashes.every(item => typeof item === "string")) {
       throw new Error("The skin library returned an unexpected result.");
     }
-    const found: CatalogSkin[] = hashes.slice(0, 10).map((hash, index) => {
+    const found: CatalogSkin[] = hashes.slice(0, 10).map((hash, index): CatalogSkin | null => {
       const safeHash = hash.trim();
       if (!/^[a-f0-9]{32,128}$/i.test(safeHash)) return null;
       const tags = [query.toLowerCase()];
