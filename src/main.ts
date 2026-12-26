@@ -19,9 +19,8 @@ let notice = "";
 let loading = true;
 let loadError = "";
 let profileStatus = "";
-let searchStatus = "";
-let lastSkinSearchAt = 0;
-let searchBusy = false;
+let bulkStatus = "";
+let bulkBusy = false;
 
 const tagGroups: Record<keyof SkinFeatures, string[]> = {
   palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
@@ -30,26 +29,6 @@ const tagGroups: Record<keyof SkinFeatures, string[]> = {
   outfit: ["hoodie","dress","armor","suit","uniform","jacket","coat","shirt","sweater","skirt","pants","robe","cloak","overalls","sailor"],
   details: ["wings","bow","bows","hat","crown","ears","tail","horns","glasses","mask","flower","flowers","accessory","accessories","halo","scarf"]
 };
-
-function featuresFromTags(tags: string[]): SkinFeatures {
-  const result: SkinFeatures = { palette: [], style: [], hair: [], outfit: [], details: [] };
-  for (const raw of tags) {
-    const tag = raw.toLowerCase().trim().replace(/\s+/g, "-");
-    let matched = false;
-    for (const group of Object.keys(tagGroups) as (keyof SkinFeatures)[]) {
-      if (tagGroups[group].some(word => tag === word || tag.includes(word))) {
-        result[group].push(tag);
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) result.style.push(tag);
-  }
-  for (const group of Object.keys(result) as (keyof SkinFeatures)[]) {
-    result[group] = [...new Set(result[group])];
-  }
-  return result;
-}
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({
@@ -138,20 +117,20 @@ function render(): void {
         </form>
         <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p><a class="namemc-browse" href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">Browse the NameMC skin catalogue ↗</a>
       </section>
-      <section class="skin-search-panel">
-        <div class="import-copy"><span class="section-kicker">LIVE SKIN DISCOVERY</span><h2>Search the skin library</h2><p>Search real Minecraft skins by style or theme. Results are fetched when you search, not copied into a giant catalogue.</p></div>
-        <form id="skin-search-form" class="profile-form">
-          <input id="skin-search-query" name="query" maxlength="80" autocomplete="off" placeholder="Try: anime, fantasy, hoodie…" aria-label="Search skin styles" required>
-          <button type="submit" id="skin-search-submit">Search <span>→</span></button>
+      <section class="bulk-import">
+        <div class="import-copy"><span class="section-kicker">BUILD YOUR OWN SKIN LIBRARY</span><h2>Import a whole list</h2><p>Paste NameMC skin-page links, direct NameMC PNG links, or skin hashes. Put one item on each line. Already-added skins are skipped.</p></div>
+        <form id="bulk-import-form" class="bulk-form">
+          <textarea id="bulk-import-list" rows="5" maxlength="30000" placeholder="https://namemc.com/skin/20ba5e56f08dfdf3&#10;https://s.namemc.com/i/anotherhash.png&#10;20ba5e56f08dfdf3" aria-label="NameMC skin links or hashes, one per line" required></textarea>
+          <button type="submit" id="bulk-import-submit">Import list <span>→</span></button>
         </form>
-        <p class="search-status" role="status">${escapeHtml(searchStatus)}</p>
+        <p class="bulk-status" role="status">${escapeHtml(bulkStatus)}</p>
       </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
-      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Search the live skin library above, or import a NameMC skin/profile or Minecraft username.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
+      ${list.length === 0 ? (samples.length === 0 ? '<div class="hint">No starter skins are bundled yet. Import one or more NameMC skin links above to build your collection.</div>' : '<div class="hint">You have rated all the skins currently in this catalogue.</div>') : ""}
       ${onboarding && count === 0 && samples.length > 0 ? '<div class="hint"><span>↳</span> Tap <b>I like it</b> or <b>Not my style</b> on each skin to teach us your taste.</div>' : ""}
       ${!onboarding ? '<div class="next-step"><div><span class="section-kicker">KEEP EXPLORING</span><h3>Want to refine your taste?</h3><p>Rate another set to make your recommendations more personal.</p></div><button id="restart">Rate another set <span>→</span></button></div>' : ""}
-      <div class="catalog-credit">Discovery: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC</a> and <a href="https://nuc.de.majic.rs/megaskins/" target="_blank" rel="noopener">MegaSkins public search</a> · Skin creators retain their rights.</div>
+      <div class="catalog-credit">Skin discovery: <a href="https://namemc.com/minecraft-skins" target="_blank" rel="noopener">NameMC</a> · Skin creators retain their rights.</div>
       <div class="bottom-line"><span>✳ SKINTASTE</span><span>REAL COMMUNITY SKINS</span></div>
     </main>
     <footer><span>Made for people who love their Minecraft look.</span><span>YOUR STYLE, YOUR RULES.</span></footer>
@@ -165,11 +144,14 @@ function render(): void {
     if (button) { button.disabled = true; button.textContent = "Looking up…"; }
     void importMinecraftProfile(username);
   });
-  app.querySelector<HTMLFormElement>("#skin-search-form")?.addEventListener("submit", event => {
+  app.querySelector<HTMLFormElement>("#bulk-import-form")?.addEventListener("submit", event => {
     event.preventDefault();
-    const input = app.querySelector<HTMLInputElement>("#skin-search-query");
-    const query = input?.value.trim() ?? "";
-    if (query) void searchSkinLibrary(query);
+    const field = app.querySelector<HTMLTextAreaElement>("#bulk-import-list");
+    const button = app.querySelector<HTMLButtonElement>("#bulk-import-submit");
+    const lines = field?.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
+    if (!lines.length || bulkBusy) return;
+    if (button) { button.disabled = true; button.textContent = "Importing…"; }
+    void importNameMCList(lines);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(button => button.addEventListener("click", () => vote(button.dataset.id!, button.dataset.vote === "yes")));
   app.querySelectorAll<HTMLButtonElement>("[data-save]").forEach(button => button.addEventListener("click", () => {
@@ -231,6 +213,55 @@ function inspectSkinTexture(url: string): Promise<{ tags: string[]; features: Sk
     image.onerror = () => reject(new Error("Could not load that NameMC PNG. Check the link and try again."));
     image.src = url;
   });
+}
+
+function nameMCSkinHash(value: string): string | null {
+  const input = value.trim();
+  if (/^[a-f0-9]{16,64}$/i.test(input)) return input.toLowerCase();
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "namemc.com" || host === "www.namemc.com") return parsed.pathname.match(/^\/skin\/([a-f0-9]{16,64})\/?$/i)?.[1]?.toLowerCase() ?? null;
+    if (host === "s.namemc.com") return parsed.pathname.match(/^\/i\/([a-f0-9]{16,64})\.png$/i)?.[1]?.toLowerCase() ?? null;
+  } catch { /* not a URL */ }
+  return null;
+}
+
+async function importNameMCList(lines: string[]): Promise<void> {
+  if (bulkBusy) return;
+  bulkBusy = true;
+  let imported = 0, duplicates = 0, invalid = 0;
+  const seen = new Set(samples.map(skin => skin.id));
+  const pending = new Set<string>();
+  for (const line of lines) {
+    const hash = nameMCSkinHash(line);
+    if (!hash) { invalid++; continue; }
+    const id = "namemc:" + hash;
+    if (seen.has(id) || pending.has(hash)) { duplicates++; continue; }
+    pending.add(hash);
+  }
+  const hashes = [...pending];
+  for (let index = 0; index < hashes.length; index++) {
+    const hash = hashes[index];
+    bulkStatus = "Checking skin " + (index + 1) + " of " + hashes.length + "…";
+    render();
+    const picture = "https://s.namemc.com/i/" + hash + ".png";
+    try {
+      const visual = await inspectSkinTexture(picture);
+      const skin: CatalogSkin = {
+        id: "namemc:" + hash, name: "NameMC skin " + hash.slice(0, 8),
+        picture, page: "https://namemc.com/skin/" + hash, by: null,
+        arms: "unknown", license: null, author: null, tags: visual.tags, features: visual.features
+      };
+      addImportedSkin(skin);
+      seen.add(skin.id);
+      imported++;
+    } catch { invalid++; }
+  }
+  bulkStatus = "Finished: " + imported + " imported · " + duplicates + " duplicates skipped · " + invalid + " invalid or unsupported.";
+  notice = imported ? imported + " NameMC skin" + (imported === 1 ? "" : "s") + " added" : "Import checked";
+  bulkBusy = false;
+  render();
 }
 
 async function importMinecraftProfile(identifier: string): Promise<void> {
@@ -352,68 +383,6 @@ function addImportedSkin(skin: CatalogSkin): void {
     localStorage.setItem("skintaste-namemc-imports", JSON.stringify(samples.filter(item => item.id.startsWith("namemc:") || item.id.startsWith("mojang:"))));
     localStorage.setItem("skintaste-ratings", JSON.stringify(ratings));
   } catch { /* browser storage may be unavailable */ }
-}
-
-async function searchSkinLibrary(query: string): Promise<void> {
-  const now = Date.now();
-  const wait = 6000 - (now - lastSkinSearchAt);
-  if (searchBusy) return;
-  if (wait > 0) {
-    searchStatus = "The public skin search is limited to 10 requests per minute. Try again in " + Math.ceil(wait / 1000) + " seconds.";
-    render();
-    return;
-  }
-  searchBusy = true;
-  lastSkinSearchAt = now;
-  searchStatus = "Searching the public skin library…";
-  render();
-  try {
-    const endpoint = "https://nuc.de.majic.rs/api/megaskins/skin/search?query=" + encodeURIComponent(query);
-    const response = await fetch(endpoint, { headers: { Accept: "application/json" } });
-    if (response.status === 429) throw new Error("The skin library search limit was reached. Wait a minute and try again.");
-    if (!response.ok) throw new Error("Skin library search returned HTTP " + response.status + ".");
-    const hashes = await response.json() as unknown;
-    if (!Array.isArray(hashes) || !hashes.every(item => typeof item === "string")) {
-      throw new Error("The skin library returned an unexpected result.");
-    }
-    const found: CatalogSkin[] = hashes.slice(0, 10).map((hash, index): CatalogSkin | null => {
-      const safeHash = hash.trim();
-      if (!/^[a-f0-9]{32,128}$/i.test(safeHash)) return null;
-      const tags = [query.toLowerCase()];
-      return {
-        id: "megaskins:" + safeHash,
-        name: query + " skin " + (index + 1),
-        picture: "https://nuc.de.majic.rs/api/megaskins/skin/image?hash=" + encodeURIComponent(safeHash),
-        page: "https://nuc.de.majic.rs/megaskins/skin/" + encodeURIComponent(safeHash),
-        by: null,
-        arms: "unknown" as const,
-        license: null,
-        author: null,
-        tags,
-        features: featuresFromTags(tags)
-      };
-    }).filter((skin): skin is CatalogSkin => skin !== null);
-    if (found.length === 0) {
-      searchStatus = "No matching skins were returned. Try a broader style or theme.";
-    } else {
-      const existing = new Set(samples.map(skin => skin.id));
-      const added = found.filter(skin => !existing.has(skin.id));
-      samples = [...added, ...samples];
-      try {
-        const previous = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
-        const combined = [...found, ...(Array.isArray(previous) ? previous : [])];
-        const unique = [...new Map(combined.map(skin => [skin.id, skin])).values()];
-        localStorage.setItem("skintaste-namemc-imports", JSON.stringify(unique));
-      } catch { /* local storage may be unavailable */ }
-      searchStatus = "Found " + found.length + " real skins for “" + query + "”. Added " + added.length + " new skins to your lineup.";
-      notice = "Skin library results added";
-    }
-  } catch (error) {
-    searchStatus = error instanceof Error ? error.message : "Could not search the skin library.";
-  } finally {
-    searchBusy = false;
-    render();
-  }
 }
 
 function vote(id: string, liked: boolean): void {
