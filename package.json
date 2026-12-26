@@ -1,0 +1,17 @@
+{
+  "name": "skintaste",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minecraft skin discovery and preference learning",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7"
+  }
+}
