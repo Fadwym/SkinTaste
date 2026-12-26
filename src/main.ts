@@ -18,6 +18,7 @@ let saved = new Set<string>();
 let notice = "";
 let loading = true;
 let loadError = "";
+let profileStatus = "";
 
 const tagGroups: Record<keyof SkinFeatures, string[]> = {
   palette: ["black","white","gray","grey","red","orange","yellow","green","cyan","blue","purple","pink","brown","beige","pastel","dark","light","monochrome"],
@@ -126,6 +127,14 @@ function render(): void {
         <div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div>
         <div class="progress-caption"><span>${onboarding ? (count === 0 ? "Start by choosing the styles you like." : "Nice. Your style profile is taking shape.") : "Your first recommendations are ready."}</span><span>${Math.round(percent)}%</span></div>
       </section>
+      <section class="profile-import">
+        <div class="import-copy"><span class="section-kicker">ADD A REAL PLAYER SKIN</span><h2>Find a Minecraft profile</h2><p>Enter a Java Edition username to load its current public skin texture.</p></div>
+        <form id="profile-form" class="profile-form">
+          <input id="profile-name" name="username" maxlength="16" minlength="3" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Minecraft username" aria-label="Minecraft username" required>
+          <button type="submit" id="profile-submit">Find skin <span>→</span></button>
+        </form>
+        <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p>
+      </section>
       <section class="collection-heading"><div><span class="section-kicker">THE LINEUP</span><h2>${onboarding ? "Which ones feel like you?" : "Your recommended styles"}</h2></div><span class="result-count">${list.length} REAL SKINS</span></section>
       <section class="grid">${list.map(card).join("")}</section>
       ${list.length === 0 ? '<div class="hint">You have rated all the skins currently in this catalogue.</div>' : ""}
@@ -136,6 +145,15 @@ function render(): void {
     </main>
     <footer><span>Made for people who love their Minecraft look.</span><span>YOUR STYLE, YOUR RULES.</span></footer>
     <div class="toast ${notice ? "show" : ""}" role="status">${escapeHtml(notice)}</div>`;
+  app.querySelector<HTMLFormElement>("#profile-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const input = app.querySelector<HTMLInputElement>("#profile-name");
+    const button = app.querySelector<HTMLButtonElement>("#profile-submit");
+    const username = input?.value.trim() ?? "";
+    if (!username) return;
+    if (button) { button.disabled = true; button.textContent = "Looking up…"; }
+    void importMinecraftProfile(username);
+  });
   app.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(button => button.addEventListener("click", () => vote(button.dataset.id!, button.dataset.vote === "yes")));
   app.querySelectorAll<HTMLButtonElement>("[data-save]").forEach(button => button.addEventListener("click", () => {
     const id = button.dataset.save!;
@@ -145,6 +163,55 @@ function render(): void {
   }));
   app.querySelector("#restart")?.addEventListener("click", () => { stage = "onboarding"; ratings = []; notice = ""; render(); });
   app.dataset.ready = "true";
+}
+
+
+async function importMinecraftProfile(username: string): Promise<void> {
+  profileStatus = "Looking up the Minecraft profile…";
+  render();
+  try {
+    const lookup = await fetch(`https://api.minecraftservices.com/minecraft/profile/lookup/name/${encodeURIComponent(username)}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (lookup.status === 404) throw new Error("That Minecraft username was not found.");
+    if (!lookup.ok) throw new Error(`Minecraft profile lookup returned HTTP ${lookup.status}.`);
+    const profile = await lookup.json() as { id?: string; name?: string };
+    if (!profile.id || !profile.name) throw new Error("Minecraft returned an incomplete profile.");
+
+    const session = await fetch(`https://sessionserver.mojang.com/session/minecraft/profile/${profile.id}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (!session.ok) throw new Error(`Skin texture lookup returned HTTP ${session.status}.`);
+    const data = await session.json() as { properties?: Array<{ name?: string; value?: string }> };
+    const encoded = data.properties?.find(property => property.name === "textures")?.value;
+    if (!encoded) throw new Error(`${profile.name} does not currently have a public custom skin.`);
+    const decoded = JSON.parse(atob(encoded)) as {
+      textures?: { SKIN?: { url?: string; metadata?: { model?: string } } };
+    };
+    const texture = decoded.textures?.SKIN;
+    if (!texture?.url || !/^https?:\/\/textures\.minecraft\.net\/texture\//.test(texture.url)) {
+      throw new Error("Minecraft returned an unsupported skin texture URL.");
+    }
+    const skin: CatalogSkin = {
+      id: `mojang:${profile.id}`,
+      name: `${profile.name}'s skin`,
+      picture: texture.url.replace("http://", "https://"),
+      page: `https://api.minecraftservices.com/minecraft/profile/lookup/${profile.id}`,
+      by: profile.name,
+      arms: texture.metadata?.model === "slim" ? "slim" : "classic",
+      license: null,
+      author: null,
+      tags: [],
+      features: { palette: [], style: [], hair: [], outfit: [], details: [] }
+    };
+    samples = [skin, ...samples.filter(item => item.id !== skin.id)];
+    ratings = ratings.filter(rating => rating.skinId !== skin.id);
+    profileStatus = `Loaded ${profile.name}'s ${skin.arms === "slim" ? "Slim" : "Classic"} skin. It's now at the front of your lineup.`;
+    notice = "Minecraft skin added to your lineup";
+  } catch (error) {
+    profileStatus = error instanceof Error ? error.message : "Could not load that Minecraft skin.";
+  }
+  render();
 }
 
 function vote(id: string, liked: boolean): void {
