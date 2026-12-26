@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-const endpoint = "https://mosaicary.com/api/skins?source=published&size=64&sort=popular&per=48&page=1";
+const endpoint = "https://mosaicary.com/api/skins?source=all&size=64&sort=popular&per=48&page=1";
 const response = await fetch(endpoint, {
   headers: {
     "Accept": "application/json",
