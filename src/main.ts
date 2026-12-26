@@ -128,9 +128,9 @@ function render(): void {
         <div class="progress-caption"><span>${onboarding ? (count === 0 ? "Start by choosing the styles you like." : "Nice. Your style profile is taking shape.") : "Your first recommendations are ready."}</span><span>${Math.round(percent)}%</span></div>
       </section>
       <section class="profile-import">
-        <div class="import-copy"><span class="section-kicker">ADD A SKIN FOUND ON NAMEMC</span><h2>Find a Minecraft profile</h2><p>Open a public NameMC profile, copy its UUID, and paste it here. SkinTaste then resolves the current texture through Minecraft’s official profile service.</p></div>
+        <div class="import-copy"><span class="section-kicker">ADD REAL SKINS FROM NAMEMC</span><h2>Import a NameMC skin</h2><p>Paste a NameMC skin page URL, its direct PNG link, or a profile UUID. NameMC skin links are converted to their original texture URL.</p></div>
         <form id="profile-form" class="profile-form">
-          <input id="profile-name" name="profile" maxlength="36" autocomplete="off" placeholder="UUID from NameMC" aria-label="UUID copied from NameMC" required>
+          <input id="profile-name" name="profile" maxlength="500" autocomplete="url" placeholder="NameMC skin URL, PNG link, or UUID" aria-label="NameMC skin URL, PNG link, or Minecraft UUID" required>
           <button type="submit" id="profile-submit">Find skin <span>→</span></button>
         </form>
         <p class="profile-status" role="status">${escapeHtml(profileStatus)}</p>
@@ -170,7 +170,39 @@ async function importMinecraftProfile(identifier: string): Promise<void> {
   profileStatus = "Looking up the Minecraft profile…";
   render();
   try {
-    const compactUuid = identifier.replace(/-/g, "").trim();
+    const input = identifier.trim();
+    let nameMcUrl: URL | null = null;
+    try { nameMcUrl = new URL(input); } catch { /* not a URL; try UUID below */ }
+    if (nameMcUrl) {
+      const host = nameMcUrl.hostname.toLowerCase();
+      const directMatch = host === "s.namemc.com" ? nameMcUrl.pathname.match(/^\/i\/([a-f0-9]{16,64})\.png$/i) : null;
+      const pageMatch = (host === "namemc.com" || host === "www.namemc.com") ? nameMcUrl.pathname.match(/^\/skin\/([a-f0-9]{16,64})\/?$/i) : null;
+      const hash = (directMatch?.[1] ?? pageMatch?.[1])?.toLowerCase();
+      if (!hash) throw new Error("Use a NameMC skin page URL or its direct s.namemc.com PNG link.");
+      const skin: CatalogSkin = {
+        id: "namemc:" + hash,
+        name: "NameMC skin " + hash.slice(0, 8),
+        picture: "https://s.namemc.com/i/" + hash + ".png",
+        page: "https://namemc.com/skin/" + hash,
+        by: null,
+        arms: "classic",
+        license: null,
+        author: null,
+        tags: [],
+        features: { palette: [], style: [], hair: [], outfit: [], details: [] }
+      };
+      samples = [skin, ...samples.filter(item => item.id !== skin.id)];
+      ratings = ratings.filter(rating => rating.skinId !== skin.id);
+      try {
+        const imported = samples.filter(item => item.id.startsWith("namemc:"));
+        localStorage.setItem("skintaste-namemc-imports", JSON.stringify(imported));
+      } catch { /* browser storage may be unavailable */ }
+      profileStatus = "Imported the original NameMC PNG link. Skin saved in this browser.";
+      notice = "NameMC skin added to your lineup";
+      render();
+      return;
+    }
+    const compactUuid = input.replace(/-/g, "").trim();
     if (!/^[0-9a-fA-F]{32}$/.test(compactUuid)) {
       throw new Error("Paste the 32-character UUID shown on a public NameMC profile.");
     }
@@ -232,7 +264,12 @@ async function loadCatalog(): Promise<void> {
     if (!response.ok) throw new Error(`Catalogue request failed (${response.status}).`);
     const data = await response.json() as { skins?: CatalogSkin[] };
     if (!Array.isArray(data.skins)) throw new Error("The NameMC starter catalogue has an invalid format.");
-    samples = data.skins;
+    let imported: CatalogSkin[] = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem("skintaste-namemc-imports") ?? "[]") as CatalogSkin[];
+      if (Array.isArray(stored)) imported = stored.filter(item => item && typeof item.id === "string" && item.id.startsWith("namemc:") && typeof item.picture === "string");
+    } catch { /* ignore invalid local imports */ }
+    samples = [...imported, ...data.skins.filter(item => !imported.some(savedSkin => savedSkin.id === item.id))];
   } catch (error) {
     loadError = error instanceof Error ? error.message : "Something went wrong while loading skins.";
   } finally {
