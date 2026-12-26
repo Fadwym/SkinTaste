@@ -42,7 +42,8 @@ await writeFile("public/catalog/skins.json", JSON.stringify({
   source: "Mosaicary",
   sourceUrl: "https://mosaicary.com/skins",
   fetchedAt: new Date().toISOString(),
-  total: skins.length,
+  total: Number.isFinite(payload.total) ? payload.total : skins.length,
+  next: typeof payload.next === "string" ? payload.next : null,
   skins
 }, null, 2));
 console.log(`Prepared ${skins.length} real Minecraft skins from Mosaicary.`);
