@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Fetch real Minecraft skin catalogue
+        run: npm run catalog:fetch
       - run: npm run build
       - name: Upload Pages artifact
         if: github.event_name == 'push'
