@@ -2,6 +2,10 @@
 
 ## Skin ingestion
 
+NameMC is the sole discovery source for this project. Its current terms prohibit automated collection from website pages and permit use of public APIs only according to their documentation and limits. Until NameMC publishes applicable API documentation or grants permission, do not crawl its pages, use undocumented endpoints, or automate page extraction. Users may manually copy a UUID displayed on a public NameMC profile; the app can then resolve the current texture through Minecraft profile services.
+
+
+
 A downloadable Minecraft skin is not automatically licensed for redistribution, modification, or machine-learning use. Before importing a source, record:
 
 - source URL and creator attribution where available
