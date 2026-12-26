@@ -27,7 +27,6 @@ const samples: SkinCandidate[] = [
 let ratings: Rating[] = [];
 let batch = samples.slice(0, REQUIRED_ONBOARDING_RATINGS);
 let stage: "onboarding" | "recommendations" = "onboarding";
-let liked = new Set<string>();
 
 function art(skin: SkinCandidate, index: number): string {
   const palette = skin.features.palette[0];
@@ -81,7 +80,7 @@ function render(): void {
         <p>${onboarding ? "Rate ten styles. We'll use your choices to shape your first recommendations." : "Your first preference profile is ready. Keep rating to make it smarter."}</p>
       </section>
       <section class="progress"><div><span>${onboarding ? "YOUR STYLE STARTER" : "YOUR DISCOVERY BATCH"}</span><b>${rated} / 10 ratings</b></div><div class="bar"><i style="width:${Math.min(100, rated / 10 * 100)}%"></i></div></section>
-      <section class="grid">${list.map(card).join("")}</section>
+      <section class="grid">${list.map((skin, index) => card(skin, index, onboarding ? "rate" : "pick")).join("")}</section>
       <section class="footnote"><span>✦</span> ${onboarding ? "Like or dislike each card. Your first ten ratings unlock personalized picks." : "These are feature-based demo recommendations, not downloadable Minecraft skins yet."}</section>
       <div class="bottom-actions">${onboarding ? '<button id="reset" class="quiet">Reset ratings</button>' : '<button id="again" class="quiet">Rate another batch</button>'}<span>Prototype · sample styles only</span></div>
     </main>
